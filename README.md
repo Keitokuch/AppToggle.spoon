@@ -19,3 +19,14 @@ spoon.AppToggle:setMap(apps)
 Reload config in Hammerspoon.
 
 Example mapping uses `Option + b` to toggle Finder window and `Option + Space` switches to iTerm2 window, etc.
+
+## Targets
+A target is an app name or bundle ID. When several running copies match (for example two Chrome processes with different profiles), the frontmost one is used, then one that has windows.
+
+To bind one specific copy, use a table whose `cmdline` is text its process command line must contain:
+``` lua
+{ { "alt" }, "g", { app = "com.google.Chrome", cmdline = "--user-data-dir=/path/to/profile", label = "Work Chrome" } }
+```
+A table target is never launched; if no matching copy runs, an alert names its `label`.
+
+Pressing a hotkey for the frontmost app hides it; if hiding fails, the app that was frontmost before is activated, if it still runs.
