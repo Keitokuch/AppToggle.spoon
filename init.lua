@@ -8,7 +8,7 @@ function AppToggle:new(o)
   self.__index = self
   setmetatable(o, self)
   o.name = "AppToggle"
-  o.version = "1.1.1"
+  o.version = "1.1.2"
   o.author = "JC <keitokuch@gmail.com>"
   o.last_app = nil
   return o
@@ -42,7 +42,8 @@ end
 
 -- Find the running app for a target: a name or bundle ID string, or a table
 -- { app = "<name or bundle ID>", cmdline = "<text its command line must contain>" }.
--- When several instances match, prefer the frontmost one, then one with windows.
+-- When several instances match, prefer the frontmost one, then a regular app
+-- (kind == 1) over helpers (kind == 0), then one with windows.
 function AppToggle:find_app(target)
   local app_name, want_cmd = target, nil
   if type(target) == "table" then
@@ -52,11 +53,11 @@ function AppToggle:find_app(target)
   for _, a in ipairs(hs.application.runningApplications()) do
     if a:kind() >= 0 and (a:bundleID() == app_name or a:name() == app_name)
         and (want_cmd == nil or self:cmdline(a:pid()):find(want_cmd, 1, true)) then
-      local score = 0
+      local score = (a:kind() == 1 and 2 or 0)
       if a:isFrontmost() then
-        score = 2
+        score = score + 4
       elseif #a:allWindows() > 0 then
-        score = 1
+        score = score + 1
       end
       if score > best_score then
         best, best_score = a, score
@@ -80,6 +81,12 @@ function AppToggle:toggle_app(target)
   end
 
   if app:isFrontmost() then
+    -- If the app is frontmost with no open windows (e.g. closed with Cmd+W),
+    -- reopen its window instead of hiding an already-windowless app.
+    if #app:allWindows() == 0 and type(target) ~= "table" and app:bundleID() then
+      hs.application.launchOrFocusByBundleID(app:bundleID())
+      return
+    end
     if not app:hide() then
       -- Hiding failed: fall back to the previously frontmost app, if it still runs.
       local switch_to = nil
@@ -94,6 +101,11 @@ function AppToggle:toggle_app(target)
     self:remember_front(app)
     app:unhide()
     app:activate()
+    -- activate() alone only focuses the menu bar when an app has no open windows;
+    -- launchOrFocusByBundleID sends the macOS reopen event (like clicking the Dock icon).
+    if #app:allWindows() == 0 and type(target) ~= "table" and app:bundleID() then
+      hs.application.launchOrFocusByBundleID(app:bundleID())
+    end
   end
 end
 
